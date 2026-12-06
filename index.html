@@ -1268,7 +1268,7 @@
           down:   { label: "Abajo",       title: "Mira hacia abajo",               sub: "Baja la vista y la barbilla, despacio",        arrow: "M12 5v14M6 13l6 6 6-6", pos: "pos-down", tf: "rotateX(-13deg) translateY(5px)" }
         };
         var live = { seq: ["up", "down", "left", "right"], idx: 0, recording: false, done: false, seqDone: false, photo: null };
-        var MOVE_MS = 4000; /* 4.0 segundos exactos por movimiento: arriba, abajo, izquierda, derecha (total ~16 s) */
+        var MOVE_MS = 7000; /* 7.0 segundos exactos por movimiento: arriba, abajo, izquierda, derecha (total ~28 s) */
         function paintProgress(frac) {
           var arc = document.getElementById("progArc");
           if (!arc) return;
@@ -1334,7 +1334,7 @@
            SIN captura de fotogramas y SIN intervalos rápidos. Mientras la
            cámara está abierta solo corre el cronómetro (1 vez por segundo);
            el arco de progreso avanza con una única transición CSS lineal de
-           16 s y las flechas cambian con temporizadores únicos de 4 s por
+           28 s y las flechas cambian con temporizadores únicos de 7 s por
            paso. La única captura de imagen es UN solo fotograma al tocar
            «Listo» (ver finishRecording), dentro de try/catch. Todo el inicio
            va envuelto en try/catch para que ningún error deje la pantalla
@@ -1375,7 +1375,7 @@
               if (!live.recording || live.done) return;
               recTime.textContent = fmtTime(Date.now() - t0);
             }, 1000);
-            /* Flechas: un temporizador único por paso, 4 s exactos cada uno. */
+            /* Flechas: un temporizador único por paso, 7 s exactos cada uno. */
             for (var k = 1; k < live.seq.length; k++) {
               (function (stepIdx) {
                 later(function () {
