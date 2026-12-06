@@ -1219,20 +1219,45 @@
             }
             return Promise.resolve(null);
           }
-          /* Resolución HD pedida con valores ideales: si el dispositivo no
-             la soporta, el navegador entrega lo máximo que pueda; el
-             respaldo a { video: true } de abajo se mantiene. */
+          /* Frontal (rostro): retrato 9:16 con tope 720×1280 — pedir
+             1080×1920 hizo que Safari entregara 1280×720 horizontal y el
+             video llegaba girado. Trasera (documento): HD horizontal
+             1920×1080, que es lo correcto para un ID. Si el dispositivo no
+             soporta lo pedido, el navegador entrega lo máximo que pueda;
+             el respaldo a { video: true } de abajo se mantiene. */
           var wantFront = facing === "user";
-          var videoReq = {
+          var videoReq = wantFront ? {
+            facingMode: "user",
+            aspectRatio: { ideal: 0.5625 },
+            width: { ideal: 720 },
+            height: { ideal: 1280 }
+          } : {
             facingMode: facing,
-            width: { ideal: wantFront ? 1080 : 1920 },
-            height: { ideal: wantFront ? 1920 : 1080 }
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
           };
           return navigator.mediaDevices.getUserMedia({ video: videoReq, audio: false }).catch(function (err) {
             if (err && (err.name === "OverconstrainedError" || err.name === "NotFoundError")) {
               return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
             }
             throw err;
+          }).then(function (s) {
+            /* Autocorrección de orientación, SOLO frontal y UNA sola vez:
+               si el stream salió horizontal (ancho >= alto) en la pantalla
+               de rostro, se detiene y se reabre con la petición simple
+               { facingMode: "user" }, que en la primera prueba entregó
+               480×640 vertical. Sin bucles: el stream reabierto no se
+               vuelve a comprobar. No aplica a la cámara trasera. */
+            if (!wantFront) return s;
+            try {
+              var trk = s.getVideoTracks && s.getVideoTracks()[0];
+              var stg = trk && typeof trk.getSettings === "function" ? trk.getSettings() : null;
+              if (stg && stg.width >= stg.height) {
+                s.getTracks().forEach(function (t) { t.stop(); });
+                return navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+              }
+            } catch (e) {}
+            return s;
           }).then(function (s) {
             stopCamera();
             stream = s;
