@@ -55,7 +55,8 @@
                     radial-gradient(1000px 600px at 110% 110%, var(--page-bg-2), transparent 55%),
                     var(--page-bg);
         color: var(--ink);
-        min-height: 100dvh;
+        height: 100vh; height: 100svh; height: 100dvh;
+        overflow: hidden; overscroll-behavior: none;
       }
 
       .stage {
@@ -66,7 +67,7 @@
       /* ---------- Teléfono ---------- */
       .phone-col { display: flex; flex-direction: column; align-items: center; gap: 18px; }
       .phone {
-        width: 392px; max-width: 100%; height: min(860px, calc(100dvh - 72px)); min-height: 600px;
+        width: 392px; max-width: 100%; height: min(860px, calc(100dvh - 48px)); min-height: min(600px, calc(100dvh - 48px));
         background: var(--surface); border-radius: 52px; border: 11px solid var(--bezel);
         box-shadow: var(--shadow-phone); overflow: hidden; position: relative;
         display: flex; flex-direction: column;
@@ -77,14 +78,14 @@
       }
       .screens { flex: 1; position: relative; overflow: hidden; display: flex; }
       .screen {
-        display: none; flex-direction: column; width: 100%; overflow-y: auto; overflow-x: hidden;
+        display: none; flex-direction: column; width: 100%; height: 100%; min-height: 0; overflow: hidden;
         scrollbar-width: none; animation: screenIn .38s cubic-bezier(.22,.9,.3,1);
       }
       .screen::-webkit-scrollbar { display: none; }
       .screen.active { display: flex; }
       @keyframes screenIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 
-      .pad { padding: 52px 24px 22px; display: flex; flex-direction: column; flex: 1; }
+      .pad { padding: max(46px, env(safe-area-inset-top)) 24px max(22px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
 
       /* Marca + progreso */
       .brand { display: flex; align-items: center; gap: 9px; margin-bottom: 20px; }
@@ -559,11 +560,11 @@
          ~76px arriba y ~170px abajo, y la etapa rotada del ID se recorta para
          caber entera en el rectángulo libre. */
       @media (max-width: 900px) {
-        .pad { padding: 76px 24px 172px; }
-        .cam-top { padding-top: 76px; }
-        #s-rostro .live-actions { padding-bottom: 168px; }
+        .pad { padding: max(34px, env(safe-area-inset-top)) 24px max(20px, env(safe-area-inset-bottom)); }
+        .cam-top { padding-top: max(24px, env(safe-area-inset-top)); }
+        #s-rostro .live-actions { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
         .oval-box { width: min(188px, 29cqh); height: min(188px, 29cqh); }
-        .land-stage { width: calc(100cqh - 288px); top: calc(50% - 56px); }
+        .land-stage { width: 100cqh; top: 50%; }
         .brand { margin-bottom: 14px; }
         .progress { margin-bottom: 18px; }
         .hero-art { margin-bottom: 18px; padding: 20px 18px 16px; }
@@ -613,6 +614,106 @@
       body.cam-full #s-rostro .cam-top { padding-top: 20px; }
       body.cam-full #s-rostro .live-actions { padding: 6px 24px 20px; }
       body.cam-full .land-stage { width: 100cqh; height: 100cqw; top: 50%; }
+
+      /* ---------- Pantalla única fija en cualquier móvil ----------
+         Cada pantalla del flujo ocupa exactamente el alto visible del
+         dispositivo (100dvh, con respaldo 100svh/100vh) y NUNCA hace
+         scroll: el contenido se reparte en una columna flexible con
+         min-height: 0 y los tamaños/tipografías se escalan con clamp()
+         y unidades cqh según el alto real disponible. En pantallas bajas
+         los bloques se encogen proporcionalmente en vez de desbordar;
+         en pantallas altas nada se estira: el .spacer reparte el aire y
+         los botones de acción quedan siempre visibles al pie. */
+      .stage { height: 100vh; height: 100svh; height: 100dvh; align-items: center; }
+      body.cam-full .phone { height: 100vh; height: 100svh; height: 100dvh; }
+      .screens { container-type: size; min-height: 0; }
+      .cam-view { min-height: 0; }
+      .pad > * { min-height: 0; }
+      .brand, .progress, .btn, .btn-ghost, .seal, .consent, .have-label, .doc-row { flex-shrink: 0; }
+      .hero-art, .face-illo { flex-shrink: 1; min-height: 0; overflow: hidden; }
+      .steps, .points, .tips, .doc-pair, .checks, .detail-card, .fix-list, .result-hero { flex-shrink: 1; min-height: 0; }
+
+      .brand { margin-bottom: clamp(6px, 1.2cqh, 20px); }
+      .brand .mark { width: clamp(26px, 3.8cqh, 32px); height: clamp(26px, 3.8cqh, 32px); }
+      .brand .exit { width: clamp(30px, 4.4cqh, 36px); height: clamp(30px, 4.4cqh, 36px); }
+      .progress { margin-bottom: clamp(8px, 1.4cqh, 26px); }
+      .progress .labels span { font-size: clamp(10.5px, 1.45cqh, 11.5px); }
+      h1.title { font-size: clamp(19px, 3cqh, 27px); margin-bottom: clamp(4px, .9cqh, 10px); }
+      .lede { font-size: clamp(12.5px, 1.65cqh, 15.5px); line-height: 1.44; margin-bottom: clamp(8px, 1.3cqh, 24px); }
+      #s-preparate .lede { font-size: clamp(12px, 1.5cqh, 15px); line-height: 1.42; }
+      .hero-art { padding: clamp(12px, 1.7cqh, 26px) 22px clamp(10px, 1.5cqh, 22px); margin-bottom: clamp(10px, 1.2cqh, 26px); }
+      .hero-art .cap { margin-top: clamp(6px, 1.2cqh, 18px); font-size: clamp(12px, 1.6cqh, 13px); }
+      .mini-id { padding: clamp(8px, 1.1cqh, 11px) 12px; }
+      .mini-id .row1 { margin-bottom: clamp(5px, .9cqh, 9px); }
+      .mini-id .photo { width: clamp(26px, 4cqh, 34px); height: clamp(32px, 4.5cqh, 42px); }
+      .mini-face svg { width: clamp(26px, 4cqh, 34px); height: clamp(26px, 4cqh, 34px); }
+      .steps { margin-bottom: clamp(6px, 1.2cqh, 22px); gap: 2px; }
+      .step { padding: clamp(2px, .35cqh, 11px) 4px; gap: clamp(10px, 1.6cqh, 14px); }
+      .step .ic { width: clamp(30px, 4.6cqh, 44px); height: clamp(30px, 4.6cqh, 44px); border-radius: clamp(10px, 1.6cqh, 14px); }
+      .step .ic svg { width: clamp(17px, 2.6cqh, 22px); height: clamp(17px, 2.6cqh, 22px); }
+      .step b { font-size: clamp(13px, 1.85cqh, 15.5px); }
+      .step p { font-size: clamp(11.5px, 1.55cqh, 13.5px); line-height: 1.34; }
+      .have-label { margin-bottom: clamp(5px, .9cqh, 9px); }
+      .chips { gap: clamp(6px, .8cqh, 8px); margin-bottom: clamp(2px, .6cqh, 6px); }
+      .chip { min-height: clamp(30px, 3.3cqh, 38px); padding: clamp(5px, .7cqh, 9px) 11px; font-size: clamp(11.5px, 1.55cqh, 13px); }
+      .btn { min-height: clamp(46px, 6.4cqh, 56px); padding: clamp(10px, 1.6cqh, 16px) 20px; font-size: clamp(14.5px, 2cqh, 16.5px); }
+      .btn-ghost { min-height: clamp(40px, 5.4cqh, 48px); padding: clamp(8px, 1.3cqh, 13px) 16px; font-size: clamp(13.5px, 1.85cqh, 15px); }
+      .seal { padding-top: clamp(6px, 1.2cqh, 13px); font-size: clamp(11.5px, 1.55cqh, 12.5px); }
+      .shield-big { width: clamp(48px, 8.5cqh, 74px); height: clamp(48px, 8.5cqh, 74px); border-radius: clamp(15px, 2.6cqh, 22px); margin-bottom: clamp(8px, 2cqh, 20px); }
+      .shield-big svg { width: clamp(24px, 4.2cqh, 36px); height: clamp(24px, 4.2cqh, 36px); }
+      .points { gap: clamp(6px, 1.5cqh, 14px); margin-bottom: clamp(8px, 2cqh, 24px); }
+      .point p { font-size: clamp(12.5px, 1.75cqh, 14.5px); }
+      .consent { padding: clamp(10px, 1.8cqh, 16px); margin-bottom: clamp(8px, 1.5cqh, 14px); }
+      .consent span { font-size: clamp(12.5px, 1.75cqh, 14px); }
+      .face-illo { margin: clamp(0px, .5cqh, 4px) 0 clamp(8px, 1.6cqh, 24px); }
+      .face-illo .oval { width: clamp(96px, 14.5cqh, 172px); height: clamp(96px, 14.5cqh, 172px); }
+      .face-illo svg { width: clamp(52px, 8.2cqh, 96px); height: clamp(52px, 8.2cqh, 96px); }
+      .proc { padding-top: clamp(10px, 3.5cqh, 30px); }
+      .spinner { width: clamp(50px, 9.5cqh, 92px); height: clamp(50px, 9.5cqh, 92px); margin: clamp(10px, 2.6cqh, 26px) auto 8px; }
+      .checks { gap: clamp(6px, 1.2cqh, 10px); margin-top: clamp(12px, 2.6cqh, 26px); }
+      .check-row { padding: clamp(8px, 1.2cqh, 15px) 16px; }
+      .check-row b { font-size: clamp(13.5px, 1.9cqh, 15px); }
+      .check-row small { font-size: clamp(11.5px, 1.6cqh, 12.5px); }
+      .result-hero { padding-top: clamp(8px, 3cqh, 26px); }
+      .result-ic { width: clamp(54px, 10cqh, 96px); height: clamp(54px, 10cqh, 96px); margin: 8px auto clamp(10px, 2.4cqh, 20px); }
+      .result-ic svg { width: clamp(28px, 5.4cqh, 48px); height: clamp(28px, 5.4cqh, 48px); }
+      .detail-card { margin: clamp(12px, 2.6cqh, 22px) 0; }
+      .detail-card .row { padding: clamp(7px, 1.3cqh, 13px) 0; }
+      .doc-pair { gap: clamp(8px, 1.6cqh, 14px); margin-bottom: clamp(10px, 2.4cqh, 22px); }
+      .doc-row { padding: clamp(8px, 1.5cqh, 14px); }
+      .doc-thumb { width: clamp(84px, 12.5cqh, 104px); height: clamp(52px, 8cqh, 66px); }
+      .fix-list { gap: clamp(7px, 1.4cqh, 11px); margin-bottom: clamp(10px, 2.6cqh, 22px); }
+
+      /* En pantallas bajas, las reservas de zona segura se estrechan a su
+         mínimo y el texto respira menos, para que todo quepa sin scroll
+         ni recortes también en 360×640 o un iPhone SE. */
+      @media (max-width: 900px) {
+        .phone { min-height: 0; }
+        .phone-col { width: 100%; }
+      }
+      @media (max-width: 900px) and (max-height: 740px) {
+        .pad { padding-top: max(26px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+        .point p, .step p { line-height: 1.32; }
+        .lede { line-height: 1.42; }
+        .brand { margin-bottom: 5px; }
+        .progress { margin-bottom: 6px; }
+        h1.title { margin-bottom: 4px; }
+        .lede { margin-bottom: 6px; }
+        .steps { margin-bottom: 5px; }
+        .seal { padding-top: 5px; }
+        .points { gap: clamp(5px, 1.1cqh, 10px); }
+        .shield-big { width: clamp(44px, 7.5cqh, 64px); height: clamp(44px, 7.5cqh, 64px); }
+        .hero-art { padding-top: 10px; padding-bottom: 8px; margin-bottom: 8px; }
+        .hero-art .cap { margin-top: 4px; }
+        .mini-id .photo { height: clamp(28px, 5cqh, 42px); }
+        .step { padding-top: 2px; padding-bottom: 2px; }
+        .chip { min-height: 26px; }
+        .btn { min-height: 42px; padding-top: 9px; padding-bottom: 9px; }
+        .face-illo .oval { width: clamp(88px, 15cqh, 172px); height: clamp(88px, 15cqh, 172px); }
+      }
+      @media (max-width: 900px) and (max-height: 620px) {
+        .pad { padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+      }
 
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
