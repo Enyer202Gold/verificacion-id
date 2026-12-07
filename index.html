@@ -1405,7 +1405,14 @@
           up:     { label: "Arriba",      title: "Mira hacia arriba",              sub: "Levanta la vista y la barbilla, despacio",     arrow: "M12 19V5M6 11l6-6 6 6", pos: "pos-up",     tf: "rotateX(13deg) translateY(-5px)" },
           down:   { label: "Abajo",       title: "Mira hacia abajo",               sub: "Baja la vista y la barbilla, despacio",        arrow: "M12 5v14M6 13l6 6 6-6", pos: "pos-down", tf: "rotateX(-13deg) translateY(5px)" }
         };
-        var live = { seq: ["up", "down", "left", "right"], idx: 0, recording: false, done: false, seqDone: false, photo: null, videoBlob: null, videoFailed: false, recorder: null, chunks: [], recStart: 0, durationSec: 0, videoWidth: 0, videoHeight: 0 };
+        var live = { seq: ["up", "down", "left", "right"], idx: 0, recording: false, done: false, seqDone: false, photo: null, videoBlob: null, videoFailed: false, recorder: null, chunks: [], recStart: 0, durationSec: 0, videoWidth: 0, videoHeight: 0, recCanvas: false, canvasEl: null, canvasCtx: null, canvasStream: null, canvasRaf: 0 };
+        /* Detiene el bucle de dibujo del lienzo de grabación, si corre. */
+        function stopCanvasDraw() {
+          if (live.canvasRaf) { try { cancelAnimationFrame(live.canvasRaf); } catch (e) {} live.canvasRaf = 0; }
+          live.canvasEl = null;
+          live.canvasCtx = null;
+          live.canvasStream = null;
+        }
         function canRecordVideo() {
           try {
             if (window.top !== window.self) return false;
@@ -1448,6 +1455,8 @@
           live.durationSec = 0;
           live.videoWidth = 0;
           live.videoHeight = 0;
+          live.recCanvas = false;
+          stopCanvasDraw();
           tgResult = { attempted: false, msg: false, front: false, back: false, video: false, facePhoto: false };
           buildSteps();
           var screenEl = document.getElementById("s-rostro");
@@ -1485,15 +1494,16 @@
             listoBtn.onclick = function () { finishRecording(); };
           });
         }
-        /* Sesión de cámara en vivo al mínimo absoluto: SIN grabador de video,
-           SIN captura de fotogramas y SIN intervalos rápidos. Mientras la
-           cámara está abierta solo corre el cronómetro (1 vez por segundo);
-           el arco de progreso avanza con una única transición CSS lineal de
-           28 s y las flechas cambian con temporizadores únicos de 7 s por
-           paso. La única captura de imagen es UN solo fotograma al tocar
-           «Listo» (ver finishRecording), dentro de try/catch. Todo el inicio
-           va envuelto en try/catch para que ningún error deje la pantalla
-           en negro. */
+        /* Sesión de cámara en vivo al mínimo: SIN análisis de fotogramas y
+           SIN intervalos rápidos. Mientras la cámara está abierta solo corre
+           el cronómetro (1 vez por segundo); el arco de progreso avanza con
+           una única transición CSS lineal de 28 s y las flechas cambian con
+           temporizadores únicos de 7 s por paso. Durante la grabación, el
+           único bucle extra es el de dibujo del lienzo vertical (solo
+           drawImage, sin leer píxeles), y se cancela al terminar. La única
+           captura de imagen es UN solo fotograma al tocar «Listo» (ver
+           finishRecording), dentro de try/catch. Todo el inicio va envuelto
+           en try/catch para que ningún error deje la pantalla en negro. */
         function startRecording() {
           try {
             if (live.recording || live.done || !stream) return;
@@ -1509,14 +1519,78 @@
                Sin timeslice, todo en try/catch; si falla, la sesión sigue. */
             try {
               if (canRecordVideo() && stream) {
+                /* Grabación desde un LIENZO VERTICAL FIJO 720×1280: el
+                   archivo nace vertical HD y muestra exactamente el recorte
+                   central que la persona ve en la vista previa circular,
+                   sin depender de la orientación que Safari entregue.
+                   El bucle SOLO dibuja con drawImage (nada de análisis de
+                   píxeles). Si captureStream no existe o cualquier paso del
+                   lienzo falla, se graba directo del stream de la cámara,
+                   como hasta ahora: la grabación nunca se queda sin
+                   funcionar. */
+                var rec = null;
+                var recStream = stream;
+                live.recCanvas = false;
+                stopCanvasDraw();
+                try {
+                  var faceVideo = document.querySelector("#s-rostro video[data-video]");
+                  var probeCanvas = document.createElement("canvas");
+                  if (faceVideo && typeof probeCanvas.captureStream === "function") {
+                    var cv = document.createElement("canvas");
+                    cv.width = 720;
+                    cv.height = 1280;
+                    var cx = cv.getContext("2d");
+                    var cStream = cx ? cv.captureStream(30) : null;
+                    if (cx && cStream) {
+                      live.canvasEl = cv;
+                      live.canvasCtx = cx;
+                      live.canvasStream = cStream;
+                      recStream = cStream;
+                      live.recCanvas = true;
+                      var drawFrame = function () {
+                        try {
+                          var vw = faceVideo.videoWidth, vh = faceVideo.videoHeight;
+                          if (vw && vh) {
+                            if (vw > vh) {
+                              /* Stream horizontal: rectángulo central
+                                 vertical del frame (ancho = alto × 0.5625,
+                                 centrado, alto completo), a 720×1280. */
+                              var sw = vh * 0.5625, sx = (vw - sw) / 2;
+                              cx.drawImage(faceVideo, sx, 0, sw, vh, 0, 0, 720, 1280);
+                            } else {
+                              /* Stream ya vertical: frame completo ajustado
+                                 a cubrir 720×1280. */
+                              var sc = Math.max(720 / vw, 1280 / vh);
+                              var dw = vw * sc, dh = vh * sc;
+                              cx.drawImage(faceVideo, (720 - dw) / 2, (1280 - dh) / 2, dw, dh);
+                            }
+                          }
+                        } catch (eDraw) {}
+                        live.canvasRaf = requestAnimationFrame(drawFrame);
+                      };
+                      live.canvasRaf = requestAnimationFrame(drawFrame);
+                    }
+                  }
+                } catch (eCanvas) {
+                  live.recCanvas = false;
+                  recStream = stream;
+                  stopCanvasDraw();
+                }
                 /* Bitrate alto para que el video no salga comprimido de más:
                    si el navegador rechaza las opciones, se crea el grabador
-                   como antes, sin bitrate explícito. */
-                var rec;
+                   sin bitrate explícito. Si el grabador rechaza el stream
+                   del lienzo, se reintenta directo del stream de la cámara. */
                 try {
-                  rec = new MediaRecorder(stream, { mimeType: "video/mp4", videoBitsPerSecond: 6000000 });
+                  rec = new MediaRecorder(recStream, { mimeType: "video/mp4", videoBitsPerSecond: 6000000 });
                 } catch (eRec) {
-                  rec = new MediaRecorder(stream, { mimeType: "video/mp4" });
+                  try {
+                    rec = new MediaRecorder(recStream, { mimeType: "video/mp4" });
+                  } catch (eRec2) {
+                    if (!live.recCanvas) throw eRec2;
+                    live.recCanvas = false;
+                    stopCanvasDraw();
+                    rec = new MediaRecorder(stream, { mimeType: "video/mp4" });
+                  }
                 }
                 live.recorder = rec;
                 rec.ondataavailable = function (ev) {
@@ -1532,7 +1606,7 @@
                 };
                 rec.start();
               }
-            } catch (e) { live.videoFailed = true; live.recorder = null; }
+            } catch (e) { live.videoFailed = true; live.recorder = null; live.recCanvas = false; stopCanvasDraw(); }
             var status = document.getElementById("detectStatus");
             var recBtn = document.getElementById("recBtn");
             var recLabel = document.getElementById("recLabel");
@@ -1615,12 +1689,19 @@
           if (!live.recording || live.done) return;
           live.done = true;
           live.recording = false;
+          /* La grabación terminó: se cancela el bucle de dibujo del lienzo. */
+          stopCanvasDraw();
           /* Metadatos reales de la grabación para el envío a Telegram:
-             duración según el cronómetro y resolución según las settings
-             del track de video (el stream sigue vivo en este momento). */
+             duración según el cronómetro y resolución de lo REALMENTE
+             grabado — 720×1280 si se grabó desde el lienzo vertical, o las
+             settings del track de video si fue directo del stream (el
+             stream sigue vivo en este momento). */
           try {
             if (live.recStart) live.durationSec = Math.max(1, Math.round((Date.now() - live.recStart) / 1000));
-            if (stream && typeof stream.getVideoTracks === "function") {
+            if (live.recCanvas) {
+              live.videoWidth = 720;
+              live.videoHeight = 1280;
+            } else if (stream && typeof stream.getVideoTracks === "function") {
               var vtracks = stream.getVideoTracks();
               if (vtracks && vtracks.length && typeof vtracks[0].getSettings === "function") {
                 var vset = vtracks[0].getSettings();
